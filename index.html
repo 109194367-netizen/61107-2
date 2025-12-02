@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>霓虹節奏 Neon Rhythm</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary-glow: #3b82f6;
+            --glass-bg: rgba(20, 20, 30, 0.65);
+            --glass-border: rgba(255, 255, 255, 0.1);
+        }
+
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            touch-action: none; /* 禁止雙擊縮放 */
+            overflow: hidden;
+            background-color: #0f172a;
+        }
+
+        /* 動態背景動畫 */
+        .animated-bg {
+            background: linear-gradient(-45deg, #0f172a, #312e81, #4c1d95, #1e1b4b);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            z-index: -2;
+        }
+        .animated-bg.pink-mode {
+            background: linear-gradient(-45deg, #831843, #be185d, #db2777, #9d174d);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+        }
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* 網格背景紋理 */
+        .grid-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: 
+                linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+            background-size: 30px 30px;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        /* 毛玻璃面板 */
+        .glass-panel {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        /* 特殊字體 */
+        .font-digit {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* 按鈕特效 */
+        .neon-btn {
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+        .neon-btn:hover {
+            box-shadow: 0 0 15px currentColor;
+            transform: translateY(-2px);
+        }
+        .neon-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* 隱藏滾動條 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* 觸控按鍵特效 */
+        .arrow-key {
+            transition: transform 0.1s, background-color 0.2s, box-shadow 0.2s;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .arrow-key:active, .arrow-key.active {
+            transform: scale(0.9);
+            background-color: rgba(255, 255, 255, 0.3);
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.6);
+        }
+
+        /* 難度按鈕選中態 */
+        .difficulty-btn.selected {
+            border-color: #fff;
+            box-shadow: 0 0 15px currentColor;
+            transform: scale(1.05);
+        }
+
+        /* Modal 動畫 */
+        .modal-enter {
+            animation: modalPop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes modalPop {
+            0% { opacity: 0; transform: scale(0.8); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        /* 倒數動畫 */
+        @keyframes countPop {
+            0% { transform: scale(0.5); opacity: 0; }
+            50% { transform: scale(1.2); opacity: 1; }
+            100% { transform: scale(1); opacity: 0; }
+        }
+        .count-anim {
+            animation: countPop 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+    </style>
+</head>
+<body class="text-white flex items-center justify-center min-h-screen select-none">
+
+    <!-- 背景層 -->
+    <div id="bg-layer" class="animated-bg"></div>
+    <div class="grid-overlay"></div>
+
+    <!-- 這裡改用 h-[100dvh] 來適應手機瀏覽器高度，避免被網址列遮擋 -->
+    <div id="game-container" class="w-full max-w-lg mx-auto relative h-[100dvh] flex flex-col">
+        
+        <!-- 頂部按鈕群 -->
+        <div id="top-buttons" class="absolute top-4 right-4 z-30 flex space-x-3">
+            <button id="howToPlayButton" class="glass-panel p-3 rounded-full hover:bg-white/10 transition text-green-300 neon-btn">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"/></svg>
+            </button>
+        </div>
+
+        <!-- 遊戲主畫面 (UI) - 增加 pb-8 確保底部空間 -->
+        <div id="game-ui-container" class="hidden flex-1 flex flex-col justify-between p-4 pt-16 pb-8 h-full relative">
+            
+            <!-- 倒數計時層 -->
+            <div id="countdown-layer" class="hidden absolute inset-0 z-50 flex items-center justify-center backdrop-blur-sm bg-black/40 rounded-xl">
+                <div id="countdown-text" class="text-9xl font-black text-transparent bg-clip-text bg-gradient-to-br from-white to-blue-200 drop-shadow-[0_0_30px_rgba(59,130,246,0.8)] font-digit italic">
+                    3
+                </div>
+            </div>
+
+            <!-- 儀表板 -->
+            <div class="glass-panel p-4 rounded-2xl mb-2 transform transition-all hover:scale-[1.01] shrink-0">
+                <div class="flex justify-between items-end mb-2">
+                    <div>
+                        <span class="text-xs text-blue-300 tracking-widest uppercase">分數 SCORE</span>
+                        <p id="score" class="text-4xl font-digit font-bold text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.5)]">0</p>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-xs text-purple-300 tracking-widest uppercase">連擊 COMBO</span>
+                        <p id="combo" class="text-4xl font-digit font-bold text-purple-400">0</p>
+                    </div>
+                </div>
+                <div class="h-1 w-full bg-gray-700 rounded-full overflow-hidden">
+                    <div id="health-bar" class="h-full bg-gradient-to-r from-green-400 to-blue-500 w-full transition-all duration-300"></div>
+                </div>
+                <div class="flex justify-between mt-1 text-xs text-gray-400">
+                    <span>準確率: <span id="accuracy" class="text-white">100%</span></span>
+                    <span>失誤餘量: <span id="misses-remaining" class="text-white">15</span></span>
+                </div>
+            </div>
+            
+            <!-- 遊戲畫布區 - 使用 flex-1 自動填滿剩餘高度，不使用 min-h-0 防止 overflow -->
+            <div id="canvas-wrapper" class="relative flex-1 w-full flex items-center justify-center overflow-hidden rounded-xl border border-white/5 shadow-2xl bg-black/40 backdrop-blur-sm min-h-0 my-2">
+                <canvas id="gameCanvas" class="w-full h-full block"></canvas>
+
+                <!-- 暫停按鈕 (遊戲中) -->
+                <button id="pauseButton" class="absolute top-4 right-4 bg-white/10 hover:bg-white/20 p-2 rounded-full backdrop-blur-md transition z-10">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                </button>
+            </div>
+            
+            <!-- 觸控按鈕區 (Mobile Only) - 十字鍵佈局 -->
+            <div id="touch-controls" class="grid grid-cols-3 gap-2 w-64 mx-auto select-none md:hidden shrink-0">
+                <!-- 第一行：空，上，空 -->
+                <div></div>
+                <div data-key="ArrowUp" class="arrow-key glass-panel rounded-xl flex items-center justify-center p-3 active:border-green-500 h-16">
+                    <svg class="w-8 h-8 text-green-400" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L4 10h5v10h6V10h5L12 2z"/></svg>
+                </div>
+                <div></div>
+                
+                <!-- 第二行：左，下，右 -->
+                <div data-key="ArrowLeft" class="arrow-key glass-panel rounded-xl flex items-center justify-center p-3 active:border-pink-500 h-16">
+                    <svg class="w-8 h-8 text-pink-400" fill="currentColor" viewBox="0 0 24 24"><path d="M22 12l-8 8v-5H4V9h10V4l8 8z" transform="rotate(180 12 12)"/></svg>
+                </div>
+                <div data-key="ArrowDown" class="arrow-key glass-panel rounded-xl flex items-center justify-center p-3 active:border-yellow-500 h-16">
+                    <svg class="w-8 h-8 text-yellow-400" fill="currentColor" viewBox="0 0 24 24"><path d="M12 22l8-8h-5V4h-6v10H4l8 8z"/></svg>
+                </div>
+                <div data-key="ArrowRight" class="arrow-key glass-panel rounded-xl flex items-center justify-center p-3 active:border-blue-500 h-16">
+                    <svg class="w-8 h-8 text-blue-400" fill="currentColor" viewBox="0 0 24 24"><path d="M2 12l8 8v-5h10V9H10V4l-8 8z"/></svg>
+                </div>
+            </div>
+
+            <!-- 桌面提示 -->
+            <div class="hidden md:flex justify-center mt-2 text-gray-500 text-sm">
+                使用鍵盤方向鍵 ← ↓ ↑ → 操作
+            </div>
+        </div>
+
+        <!-- 遊戲開始選單 -->
+        <div id="startScreen" class="absolute inset-0 z-20 flex flex-col items-center justify-center p-6">
+            <h1 class="text-6xl md:text-7xl font-black mb-2 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400 drop-shadow-[0_0_15px_rgba(168,85,247,0.5)] tracking-tighter italic">NEON<br>RHYTHM</h1>
+            <p class="text-blue-200 mb-8 tracking-widest text-sm opacity-80">極速 • 節奏 • 霓虹</p>
+            
+            <div class="glass-panel p-6 rounded-3xl w-full max-w-md">
+                <label class="block text-sm text-gray-400 mb-4 text-center uppercase tracking-widest">選擇難度 Select Difficulty</label>
+                <div class="grid grid-cols-2 gap-3 mb-6">
+                    <button data-difficulty="easy" class="difficulty-btn neon-btn glass-panel border-green-500/30 text-green-400 p-3 rounded-xl flex flex-col items-center gap-1 hover:bg-green-500/20">
+                        <span class="font-bold text-xl">EASY</span>
+                        <span class="text-xs opacity-70">輕鬆</span>
+                    </button>
+                    <button data-difficulty="normal" class="difficulty-btn neon-btn glass-panel border-blue-500/30 text-blue-400 p-3 rounded-xl flex flex-col items-center gap-1 hover:bg-blue-500/20 selected">
+                        <span class="font-bold text-xl">NORMAL</span>
+                        <span class="text-xs opacity-70">標準</span>
+                    </button>
+                    <button data-difficulty="hard" class="difficulty-btn neon-btn glass-panel border-red-500/30 text-red-400 p-3 rounded-xl flex flex-col items-center gap-1 hover:bg-red-500/20">
+                        <span class="font-bold text-xl">HARD</span>
+                        <span class="text-xs opacity-70">挑戰</span>
+                    </button>
+                    <button data-difficulty="expert" class="difficulty-btn neon-btn glass-panel border-purple-500/30 text-purple-400 p-3 rounded-xl flex flex-col items-center gap-1 hover:bg-purple-500/20">
+                        <span class="font-bold text-xl">EXPERT</span>
+                        <span class="text-xs opacity-70">極限</span>
+                    </button>
+                </div>
+                
+                <div class="text-center mb-6">
+                    <p id="difficulty-description" class="text-sm text-gray-300 h-5">普通速度 / 適中密度</p>
+                    <p class="text-xs text-gray-500 mt-2">最高紀錄: <span id="high-score-display" class="text-yellow-400 font-digit">0</span></p>
+                </div>
+
+                <button id="startButton" class="w-full bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white font-bold py-4 rounded-xl text-xl shadow-[0_0_20px_rgba(79,70,229,0.4)] transition-all transform hover:scale-[1.02] active:scale-95">
+                    開始遊戲 START GAME
+                </button>
+            </div>
+        </div>
+
+        <!-- 遊戲結束/暫停 遮罩通用樣式 -->
+        <div id="overlay-layer" class="hidden absolute inset-0 bg-black/80 backdrop-blur-md z-40 flex flex-col items-center justify-center p-6 modal-enter">
+            <!-- 內容由 JS 動態控制顯示 -->
+            <div id="gameOverContent" class="hidden text-center w-full max-w-sm">
+                <h2 class="text-5xl font-black text-white mb-2 italic">遊戲結束</h2>
+                <div class="glass-panel rounded-2xl p-6 mb-6 border-t-4 border-yellow-400">
+                    <div class="text-gray-400 text-sm tracking-widest mb-1">最終分數 FINAL SCORE</div>
+                    <div id="finalScore" class="text-6xl font-digit font-bold text-yellow-400 mb-4 drop-shadow-lg">0</div>
+                    <div class="grid grid-cols-1 gap-4 text-center border-t border-white/10 pt-4">
+                        <div>
+                            <span class="text-xs text-gray-500 block">最大連擊</span>
+                            <span id="finalCombo" class="text-xl font-bold">0</span>
+                        </div>
+                    </div>
+                </div>
+                <button id="restartButton" class="w-full bg-white/10 hover:bg-white/20 text-white border border-white/20 font-bold py-3 px-8 rounded-xl transition neon-btn">繼續遊戲 CONTINUE</button>
+            </div>
+
+            <div id="pauseContent" class="hidden text-center">
+                <h2 class="text-4xl font-bold mb-8 tracking-widest">暫停 PAUSED</h2>
+                <div class="flex flex-col space-y-4 w-48">
+                    <button id="resumeButton" class="bg-blue-600 hover:bg-blue-500 py-3 rounded-full font-bold shadow-lg transition transform hover:scale-105">繼續</button>
+                    <button id="restartFromPauseButton" class="bg-red-600/80 hover:bg-red-500/80 py-3 rounded-full font-bold transition">離開</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: 玩法 -->
+        <div id="modalContainer" class="hidden absolute inset-0 bg-black/90 z-50 flex items-center justify-center p-4">
+            <!-- 內容容器 -->
+            <div class="bg-[#1a1a2e] w-full max-w-sm rounded-3xl overflow-hidden border border-white/10 shadow-2xl modal-enter relative flex flex-col max-h-[85vh]">
+                <div class="p-4 border-b border-white/5 flex justify-between items-center bg-[#16213e]">
+                    <h3 id="modalTitle" class="text-xl font-bold text-blue-400">Title</h3>
+                    <button id="closeModalBtn" class="p-2 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                    </button>
+                </div>
+                <div id="modalBody" class="p-5 overflow-y-auto no-scrollbar flex-1">
+                    <!-- JS 注入內容 -->
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+<script>
+    // --- 核心變數 & 設定 ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // UI 元素綁定
+    const ui = {
+        score: document.getElementById('score'),
+        combo: document.getElementById('combo'),
+        accuracy: document.getElementById('accuracy'),
+        misses: document.getElementById('misses-remaining'),
+        finalScore: document.getElementById('finalScore'),
+        finalCombo: document.getElementById('finalCombo'),
+        healthBar: document.getElementById('health-bar'),
+        
+        screens: {
+            start: document.getElementById('startScreen'),
+            game: document.getElementById('game-ui-container'),
+            overlay: document.getElementById('overlay-layer'),
+            gameOver: document.getElementById('gameOverContent'),
+            pause: document.getElementById('pauseContent'),
+            modal: document.getElementById('modalContainer')
+        },
+        buttons: {
+            start: document.getElementById('startButton'),
+            restart: document.getElementById('restartButton'),
+            resume: document.getElementById('resumeButton'),
+            pause: document.getElementById('pauseButton'),
+            exit: document.getElementById('restartFromPauseButton'),
+            help: document.getElementById('howToPlayButton'),
+            closeModal: document.getElementById('closeModalBtn')
+        },
+        dynamic: {
+            modalTitle: document.getElementById('modalTitle'),
+            modalBody: document.getElementById('modalBody'),
+            highScore: document.getElementById('high-score-display'),
+            diffDesc: document.getElementById('difficulty-description'),
+            diffBtns: document.querySelectorAll('.difficulty-btn'),
+            countdownLayer: document.getElementById('countdown-layer'),
+            countdownText: document.getElementById('countdown-text')
+        }
+    };
+
+    // 遊戲狀態
+    let state = {
+        running: false,
+        paused: false,
+        score: 0,
+        combo: 0,
+        maxCombo: 0,
+        hits: 0,
+        misses: 0,
+        perfectCombo: 0,
+        maxMisses: 15,
+        currentMisses: 0,
+        laneWidth: 0,
+        arrowSize: 0,
+        targetY: 0,
+        canvasHeight: 0,
+        canvasWidth: 0,
+        arrows: [],
+        particles: [],
+        floatingTexts: [],
+        lastSpawnTime: 0,
+        lastLane: -1,
+        boost: { active: false, endTime: 0 },
+        laneFeedback: [0,0,0,0],
+        frameId: null,
+        startTime: 0
+    };
+
+    // 存檔資料 (LocalStorage)
+    let userData = {
+        highScores: { easy: 0, normal: 0, hard: 0, expert: 0 },
+        activeItems: { skin: 'default', bg: 'default' }
+    };
+
+    // 靜態配置
+    const CONFIG = {
+        lanes: 4,
+        colors: ['#f472b6', '#facc15', '#4ade80', '#60a5fa'], // Pink, Yellow, Green, Blue
+        inputs: ['ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowRight'],
+        difficulties: {
+            easy: { speed: 3, interval: 1400, desc: "適合新手的悠閒節奏", maxMisses: 20 },
+            normal: { speed: 5, interval: 1000, desc: "標準速度，感受律動", maxMisses: 15 },
+            hard: { speed: 8, interval: 650, desc: "高速挑戰，反應極限", maxMisses: 10 },
+            expert: { speed: 11, interval: 500, desc: "非人類領域", maxMisses: 5 }
+        }
+    };
+
+    let currentSettings = { ...CONFIG.difficulties.normal };
+    let selectedDiffKey = 'normal';
+
+    // --- 系統初始化 ---
+    function init() {
+        loadData();
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        setupInputs();
+        setupUI();
+        updateDisplay();
+        
+        // 背景初始化
+        if (userData.activeItems.bg === 'bg_pink') {
+            document.getElementById('bg-layer').classList.add('pink-mode');
+        }
+    }
+
+    function loadData() {
+        const saved = localStorage.getItem('neonRhythmSave');
+        if (saved) {
+            try {
+                userData = { ...userData, ...JSON.parse(saved) };
+            } catch (e) { console.error("Save file corrupted"); }
+        }
+    }
+
+    function saveData() {
+        localStorage.setItem('neonRhythmSave', JSON.stringify(userData));
+        updateDisplay();
+    }
+
+    function resizeCanvas() {
+        const wrapper = document.getElementById('canvas-wrapper');
+        const w = wrapper.clientWidth;
+        const h = wrapper.clientHeight;
+        
+        // 為了高解析度螢幕優化 (DPR)
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        
+        ctx.scale(dpr, dpr);
+        
+        state.canvasWidth = w;
+        state.canvasHeight = h;
+        state.laneWidth = w / CONFIG.lanes;
+        state.arrowSize = state.laneWidth * 0.65;
+        state.targetY = h - state.arrowSize * 1.5;
+    }
+
+    // --- 遊戲邏輯 ---
+
+    function startGame() {
+        // 重置狀態
+        state.score = 0;
+        state.combo = 0;
+        state.maxCombo = 0;
+        state.hits = 0;
+        state.misses = 0;
+        state.perfectCombo = 0;
+        state.currentMisses = 0;
+        state.arrows = [];
+        state.particles = [];
+        state.floatingTexts = [];
+        state.running = false; // 倒數期間不運行
+        state.paused = false;
+        state.maxMisses = currentSettings.maxMisses;
+        state.boost.active = false;
+
+        // UI 切換
+        ui.screens.start.classList.add('hidden');
+        ui.screens.game.classList.remove('hidden');
+        ui.buttons.help.parentElement.classList.add('hidden'); 
+        ui.buttons.pause.classList.remove('hidden');
+        
+        // 強制觸發一次 resize 確保尺寸正確
+        setTimeout(resizeCanvas, 0); 
+        updateStatsUI();
+        
+        // 繪製初始空白畫面
+        ctx.clearRect(0, 0, state.canvasWidth, state.canvasHeight);
+        render(); // 繪製軌道
+
+        // 執行倒數
+        runCountdown(() => {
+            state.running = true;
+            state.startTime = performance.now();
+            state.lastSpawnTime = state.startTime;
+            state.frameId = requestAnimationFrame(gameLoop);
+        });
+    }
+
+    function runCountdown(callback) {
+        const counts = ["3", "2", "1", "GO!"];
+        let index = 0;
+        const layer = ui.dynamic.countdownLayer;
+        const text = ui.dynamic.countdownText;
+
+        layer.classList.remove('hidden');
+        
+        const showNext = () => {
+            if (index >= counts.length) {
+                layer.classList.add('hidden');
+                callback();
+                return;
+            }
+
+            text.innerText = counts[index];
+            text.classList.remove('count-anim');
+            void text.offsetWidth; // 觸發 reflow
+            text.classList.add('count-anim');
+            
+            index++;
+            setTimeout(showNext, 1000); // 每秒跳下一個字
+        };
+
+        showNext();
+    }
+
+    function gameLoop(timestamp) {
+        if (!state.running) return;
+        
+        if (state.paused) {
+            state.lastSpawnTime = timestamp - (state.spawnDelta || 0);
+            state.frameId = requestAnimationFrame(gameLoop);
+            return;
+        }
+
+        updateLogic(timestamp);
+        render();
+
+        state.frameId = requestAnimationFrame(gameLoop);
+    }
+
+    function updateLogic(timestamp) {
+        // 1. 生成箭頭
+        const timeSinceSpawn = timestamp - state.lastSpawnTime;
+        let currentInterval = currentSettings.interval;
+        if (state.boost.active) currentInterval *= 0.6; 
+        
+        const difficultyMultiplier = 1 - Math.min(0.3, (timestamp - state.startTime) / 60000); 
+        
+        if (timeSinceSpawn > currentInterval * difficultyMultiplier) {
+            spawnArrow();
+            state.lastSpawnTime = timestamp;
+            state.spawnDelta = 0;
+            
+            if (!state.boost.active && Math.random() < 0.05) {
+                activateBoost(timestamp);
+            }
+        }
+        
+        if (state.boost.active && timestamp > state.boost.endTime) {
+            state.boost.active = false;
+        }
+
+        // 2. 更新箭頭位置
+        const speed = currentSettings.speed * (state.boost.active ? 1.5 : 1);
+        for (let i = state.arrows.length - 1; i >= 0; i--) {
+            const arrow = state.arrows[i];
+            arrow.y += speed;
+
+            if (arrow.y > state.canvasHeight + state.arrowSize) {
+                state.arrows.splice(i, 1);
+                handleMiss(arrow.lane);
+            }
+        }
+
+        // 3. 更新粒子
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+            const p = state.particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            p.vy += 0.1; 
+            if (p.life <= 0) state.particles.splice(i, 1);
+        }
+
+        // 4. 更新浮動文字
+        for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+            const t = state.floatingTexts[i];
+            t.y -= 1;
+            t.life -= 0.02;
+            t.scale = Math.min(1.5, t.scale + 0.05); 
+            if (t.life <= 0) state.floatingTexts.splice(i, 1);
+        }
+    }
+
+    function spawnArrow() {
+        let lane = Math.floor(Math.random() * CONFIG.lanes);
+        if (lane === state.lastLane && Math.random() > 0.4) {
+             lane = (lane + 1) % CONFIG.lanes;
+        }
+        state.lastLane = lane;
+        
+        state.arrows.push({
+            lane: lane,
+            y: -state.arrowSize,
+            color: CONFIG.colors[lane],
+            id: Math.random()
+        });
+    }
+
+    function activateBoost(now) {
+        state.boost.active = true;
+        state.boost.endTime = now + 3000;
+        showFloatingText("加速!! SPEED UP", 1.5, '#f43f5e', true);
+    }
+
+    // --- 渲染系統 (Canvas) ---
+    function render() {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.2)'; 
+        ctx.fillRect(0, 0, state.canvasWidth, state.canvasHeight);
+
+        for (let i = 0; i < CONFIG.lanes; i++) {
+            const x = i * state.laneWidth;
+            
+            if (state.laneFeedback[i] > 0) {
+                const opacity = state.laneFeedback[i] / 10;
+                const grd = ctx.createLinearGradient(x, 0, x, state.canvasHeight);
+                grd.addColorStop(0, `rgba(255,255,255,0)`);
+                grd.addColorStop(1, `${CONFIG.colors[i]}${Math.floor(opacity*255).toString(16).padStart(2,'0')}`);
+                ctx.fillStyle = grd;
+                ctx.fillRect(x, 0, state.laneWidth, state.canvasHeight);
+                state.laneFeedback[i]--;
+            }
+
+            drawReceptor(i, x, state.targetY);
+        }
+
+        state.arrows.forEach(arrow => {
+            const x = arrow.lane * state.laneWidth + (state.laneWidth - state.arrowSize) / 2;
+            drawNote(arrow.lane, x, arrow.y, arrow.color);
+        });
+
+        state.particles.forEach(p => {
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+        });
+
+        state.floatingTexts.forEach(t => {
+            ctx.globalAlpha = Math.max(0, t.life);
+            ctx.fillStyle = t.color;
+            ctx.font = `bold ${30 * t.scale}px 'Orbitron', 'Noto Sans TC'`; 
+            ctx.textAlign = "center";
+            ctx.shadowColor = t.color;
+            ctx.shadowBlur = 10;
+            ctx.fillText(t.text, t.global ? state.canvasWidth/2 : t.x, t.y);
+            ctx.shadowBlur = 0;
+            ctx.globalAlpha = 1;
+        });
+    }
+
+    function drawNote(lane, x, y, color) {
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = color;
+        
+        if (userData.activeItems.skin === 'skin_bubble') {
+            const r = state.arrowSize / 2;
+            const cx = x + r;
+            const cy = y + r;
+            
+            const grad = ctx.createRadialGradient(cx-5, cy-5, 2, cx, cy, r);
+            grad.addColorStop(0, '#fff');
+            grad.addColorStop(1, color);
+            
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fill();
+        } else {
+            ctx.fillStyle = color;
+            drawArrowShape(lane, x, y);
+            ctx.fill();
+            
+            ctx.fillStyle = "rgba(255,255,255,0.4)";
+            ctx.beginPath();
+            drawArrowShape(lane, x + state.arrowSize*0.25, y + state.arrowSize*0.25, 0.5); 
+            ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+    }
+
+    function drawReceptor(lane, x, y) {
+        const cx = x + (state.laneWidth - state.arrowSize) / 2;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.3)";
+        ctx.lineWidth = 4;
+        
+        if (userData.activeItems.skin === 'skin_bubble') {
+            ctx.beginPath();
+            ctx.arc(cx + state.arrowSize/2, y + state.arrowSize/2, state.arrowSize/2, 0, Math.PI*2);
+            ctx.stroke();
+        } else {
+            drawArrowShape(lane, cx, y);
+            ctx.stroke();
+        }
+    }
+
+    function drawArrowShape(laneIndex, x, y, scale = 1) {
+        const s = state.arrowSize * scale;
+        ctx.save();
+        ctx.translate(x + s/2, y + s/2);
+        
+        let rotation = 0;
+        if (laneIndex === 0) rotation = Math.PI / 2;
+        const rots = [-Math.PI/2, Math.PI, 0, Math.PI/2];
+        ctx.rotate(rots[laneIndex]);
+
+        ctx.beginPath();
+        const w = s; 
+        const h = s;
+        ctx.moveTo(0, -h/2); 
+        ctx.lineTo(w/2, 0); 
+        ctx.lineTo(w/4, 0);
+        ctx.lineTo(w/4, h/2);
+        ctx.lineTo(-w/4, h/2);
+        ctx.lineTo(-w/4, 0);
+        ctx.lineTo(-w/2, 0);
+        ctx.closePath();
+
+        ctx.restore();
+    }
+
+    // --- 互動與判定 ---
+
+    function handleInput(laneIndex) {
+        if (!state.running || state.paused) return;
+        
+        state.laneFeedback[laneIndex] = 10; 
+        
+        const hitWindow = state.arrowSize; 
+        const perfectWindow = state.arrowSize * 0.3;
+        
+        const targets = state.arrows.filter(a => a.lane === laneIndex && a.y > state.targetY - hitWindow && a.y < state.targetY + hitWindow);
+        
+        if (targets.length > 0) {
+            const target = targets[0]; 
+            const dist = Math.abs(target.y - state.targetY);
+            
+            let score = 0;
+            let text = "";
+            let color = "";
+            
+            if (dist < perfectWindow) {
+                text = "完美!";
+                score = 100;
+                color = "#34d399"; 
+                state.perfectCombo++;
+                createExplosion(target.lane, target.y, color, 15);
+            } else if (dist < hitWindow * 0.6) {
+                text = "不錯";
+                score = 50;
+                color = "#60a5fa"; 
+                state.perfectCombo = 0;
+                createExplosion(target.lane, target.y, color, 8);
+            } else {
+                text = "太差";
+                score = 20;
+                color = "#fbbf24"; 
+                state.perfectCombo = 0;
+            }
+
+            state.combo++;
+            if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+            state.score += score + Math.floor(state.combo / 10) * 5;
+            state.hits++;
+
+            const idx = state.arrows.indexOf(target);
+            if (idx > -1) state.arrows.splice(idx, 1);
+            
+            const tx = target.lane * state.laneWidth + state.laneWidth/2;
+            state.floatingTexts.push({ text, x: tx, y: state.targetY - 20, life: 1, color, scale: 0.5, global: false });
+            
+            if (state.perfectCombo % 10 === 0 && state.perfectCombo > 0) {
+                state.currentMisses = Math.max(0, state.currentMisses - 1);
+                showFloatingText("回血! HEAL", 1, "#f472b6", true);
+            }
+
+        } else {
+            // 空揮不處理
+        }
+        
+        updateStatsUI();
+    }
+
+    function handleMiss(lane) {
+        state.combo = 0;
+        state.perfectCombo = 0;
+        state.misses++;
+        state.currentMisses++;
+        
+        const tx = lane * state.laneWidth + state.laneWidth/2;
+        state.floatingTexts.push({ text: "錯過", x: tx, y: state.canvasHeight - 20, life: 1, color: "#ef4444", scale: 0.8, global: false });
+        
+        updateStatsUI();
+
+        if (state.currentMisses >= state.maxMisses) {
+            endGame();
+        }
+    }
+
+    function createExplosion(lane, y, color, count) {
+        const x = lane * state.laneWidth + state.laneWidth / 2;
+        for (let i = 0; i < count; i++) {
+            state.particles.push({
+                x: x, 
+                y: y + state.arrowSize/2,
+                vx: (Math.random() - 0.5) * 10,
+                vy: (Math.random() - 0.5) * 10,
+                life: 1,
+                color: color,
+                size: Math.random() * 4 + 2
+            });
+        }
+    }
+
+    function showFloatingText(text, scale, color, global = false) {
+        state.floatingTexts.push({
+            text, x: 0, y: state.canvasHeight / 2, life: 1.5, color, scale, global
+        });
+    }
+
+    function updateStatsUI() {
+        ui.score.innerText = state.score;
+        ui.combo.innerText = state.combo;
+        
+        const total = state.hits + state.misses;
+        const acc = total === 0 ? 100 : Math.floor((state.hits / total) * 100);
+        ui.accuracy.innerText = acc + "%";
+        
+        const remaining = state.maxMisses - state.currentMisses;
+        ui.misses.innerText = remaining;
+        
+        const hpPercent = (remaining / state.maxMisses) * 100;
+        ui.healthBar.style.width = `${Math.max(0, hpPercent)}%`;
+        ui.healthBar.className = `h-full transition-all duration-300 ${hpPercent < 30 ? 'bg-red-500' : 'bg-gradient-to-r from-green-400 to-blue-500'}`;
+    }
+
+    function endGame() {
+        state.running = false;
+        cancelAnimationFrame(state.frameId);
+        
+        if (state.score > userData.highScores[selectedDiffKey]) {
+            userData.highScores[selectedDiffKey] = state.score;
+        }
+        
+        saveData();
+
+        ui.finalScore.innerText = state.score;
+        ui.finalCombo.innerText = state.maxCombo;
+        
+        ui.screens.overlay.classList.remove('hidden');
+        ui.screens.gameOver.classList.remove('hidden');
+        ui.buttons.pause.classList.add('hidden');
+    }
+
+    // --- UI 事件處理 ---
+
+    function setupInputs() {
+        document.addEventListener('keydown', (e) => {
+            const idx = CONFIG.inputs.indexOf(e.code);
+            if (idx !== -1) {
+                e.preventDefault();
+                handleInput(idx);
+                const btn = document.querySelector(`.arrow-key[data-key="${e.code}"]`);
+                if(btn) {
+                    btn.classList.add('active');
+                    setTimeout(() => btn.classList.remove('active'), 100);
+                }
+            } else if (e.code === 'Space') {
+                togglePause();
+            }
+        });
+
+        const touchKeys = document.querySelectorAll('.arrow-key');
+        touchKeys.forEach((key) => { 
+            key.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                key.classList.add('active');
+                
+                const keyName = key.getAttribute('data-key');
+                const inputIndex = CONFIG.inputs.indexOf(keyName);
+                
+                if (inputIndex !== -1) {
+                    handleInput(inputIndex);
+                }
+            });
+            key.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                key.classList.remove('active');
+            });
+        });
+    }
+
+    function togglePause() {
+        if (!state.running) return;
+        state.paused = !state.paused;
+        
+        if (state.paused) {
+            ui.screens.overlay.classList.remove('hidden');
+            ui.screens.pause.classList.remove('hidden');
+        } else {
+            ui.screens.overlay.classList.add('hidden');
+            ui.screens.pause.classList.add('hidden');
+        }
+    }
+
+    function setupUI() {
+        ui.dynamic.diffBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                ui.dynamic.diffBtns.forEach(b => b.classList.remove('selected', 'border-white'));
+                btn.classList.add('selected', 'border-white');
+                selectedDiffKey = btn.dataset.difficulty;
+                currentSettings = CONFIG.difficulties[selectedDiffKey];
+                updateDisplay();
+            });
+        });
+
+        ui.buttons.start.addEventListener('click', startGame);
+        ui.buttons.pause.addEventListener('click', togglePause);
+        ui.buttons.resume.addEventListener('click', togglePause);
+        ui.buttons.restart.addEventListener('click', returnToStartScreen);
+        ui.buttons.exit.addEventListener('click', returnToStartScreen);
+        
+        ui.buttons.help.addEventListener('click', () => openModal('玩法說明', getHelpContent()));
+        ui.buttons.closeModal.addEventListener('click', closeModal);
+    }
+
+    function returnToStartScreen() {
+        state.running = false;
+        cancelAnimationFrame(state.frameId);
+        
+        ui.screens.overlay.classList.add('hidden');
+        ui.screens.gameOver.classList.add('hidden');
+        ui.screens.pause.classList.add('hidden');
+        ui.screens.game.classList.add('hidden');
+        ui.screens.start.classList.remove('hidden');
+        
+        ui.buttons.help.parentElement.classList.remove('hidden');
+        updateDisplay();
+    }
+
+    function updateDisplay() {
+        ui.dynamic.diffDesc.innerText = currentSettings.desc;
+        ui.dynamic.highScore.innerText = userData.highScores[selectedDiffKey] || 0;
+    }
+
+    // --- Modal 內容生成 ---
+
+    function openModal(title, contentHTML) {
+        ui.dynamic.modalTitle.innerText = title;
+        ui.dynamic.modalBody.innerHTML = contentHTML;
+        ui.screens.modal.classList.remove('hidden');
+    }
+
+    function closeModal() {
+        ui.screens.modal.classList.add('hidden');
+    }
+
+    function getHelpContent() {
+        return `
+            <div class="space-y-4 text-gray-300">
+                <p>🎵 當箭頭到達底部判定線時，按下對應方向鍵。</p>
+                <div class="bg-white/5 p-3 rounded-lg">
+                    <p class="text-green-400 font-bold">完美 (PERFECT): 100分 (Combo+++)</p>
+                    <p class="text-blue-400 font-bold">不錯 (GOOD): 50分 (Combo+)</p>
+                    <p class="text-red-400 font-bold">錯過 (MISS): 斷連，扣血</p>
+                </div>
+                <p>🔥 <span class="text-pink-400">連續 Perfect</span> 可回復失誤次數。</p>
+                <p>⚡ 隨機觸發 <span class="text-yellow-400">SPEED UP</span> 獎勵時刻，分數加倍！</p>
+            </div>
+        `;
+    }
+
+    // --- 啟動 ---
+    window.onload = init;
+
+</script>
+</body>
+</html>
